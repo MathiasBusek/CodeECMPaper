@@ -1,0 +1,49 @@
+import matplotlib.pyplot as plt
+import tifffile as tif
+from PIL import Image, ImageStat
+import glob
+import os
+from natsort import natsorted
+import numpy as np
+import csv
+
+path = 'C:/Users/mathiabu/OneDrive - Universitetet i Oslo/Notebooks/vegf-fibrin-11-02-26_20260211_171736/4,B2(71,524,63,172,4,398)/'
+filenames = natsorted(glob.glob(path + '*.tiff'))
+
+def clean_filename(filename):
+    return filename.replace(",", "_").replace("(", "_").replace(")", "_").replace(" ", "_")
+        
+for i, (filename) in enumerate(filenames):
+    print(f"Processing file: {filename}")  
+    dataName = os.path.splitext(os.path.basename(filename))[0]
+    safe_dataName = clean_filename(dataName)
+    s = tif.imread(filename)
+    img = Image.fromarray(s[2]).convert('LA')
+    overlap = 0.2
+    roi = tuple([int(img.width*overlap), int(img.height*overlap), 
+                 int(img.width*(1-overlap)), int(img.height*(1-overlap))])
+    img = img.crop(roi)
+    width, height = img.width, img.height
+    fullImage = Image.new('LA', (3*width, 3*height))
+    
+    for x in range(9):
+        img = Image.fromarray(s[x+2]).convert('LA')
+        img = img.crop(roi)
+        if x==0:
+            fullImage.paste(img, (width, height))
+        elif x<4:
+            fullImage.paste(img, (0, (3-x)*height))
+        elif x==4:
+            fullImage.paste(img, (width, 2*height))
+        elif x==5:
+            fullImage.paste(img, (width, 0))
+        elif x>5:
+            fullImage.paste(img, (2*width, (8-x)*height))
+    stitched_image = os.path.join(path, f'{safe_dataName}-stitch.png')
+
+    try:
+        fullImage.save(stitched_image)
+        print(f"Stitched image saved: {stitched_image}")
+        outputCSV = path + os.sep + 'intensity-curve.txt'
+    except OSError as e:
+        print(f"Error saving image: {e}")
